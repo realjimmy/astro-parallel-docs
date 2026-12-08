@@ -12,9 +12,9 @@ const links = versionLinks(getVersions(), current, slug);
 <details class="version-switch" data-pagefind-ignore>
   <summary aria-label={`${S.versionLabel}: ${current}`}>{current}</summary>
   <ul aria-label={S.versionLabel}>
-    {links.map(({ id, href, latest, fallback }) => (
+    {links.map(({ id, href, latest, current, fallback }) => (
       <li>
-        <a href={href} aria-current={fixedVersion === id ? 'page' : undefined}>
+        <a href={href} aria-current={current ? 'true' : undefined}>
           {id}{latest && <small>{S.versionLatest}</small>}
           {fallback && <small>{S.versionContents}</small>}
         </a>
@@ -28,8 +28,9 @@ const links = versionLinks(getVersions(), current, slug);
   summary {
     cursor: pointer;
     padding: .35rem .55rem;
-    border: 1px solid var(--border);
+    border: 1px solid var(--hairline);
     border-radius: .45rem;
+    background: var(--surface);
     white-space: nowrap;
   }
   ul {
@@ -40,7 +41,7 @@ const links = versionLinks(getVersions(), current, slug);
     list-style: none;
     margin: .25rem 0 0;
     padding: .25rem;
-    border: 1px solid var(--border);
+    border: 1px solid var(--hairline);
     border-radius: .45rem;
     background: var(--bg);
     min-width: max-content;
