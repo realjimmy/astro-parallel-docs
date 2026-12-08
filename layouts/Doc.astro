@@ -84,7 +84,7 @@ const editUrl = (config.showEditLink && editPath) ? `${config.repoUrl}/edit/main
         <rect width="100%" height="100%" fill="url(#wm)"></rect>
       </svg>
     )}
-    <main class={hero ? 'content content-hero' : 'content'} data-pagefind-body data-pagefind-ignore={currentAlias ? 'all' : undefined} transition:animate="none">
+    <main class={hero ? 'content content-hero' : 'content'} data-pagefind-body={currentAlias ? undefined : true} transition:animate="none">
       <header class="topbar">
         <button class="menu-btn" data-nav-toggle aria-label={S.navMenuOpen}>≡</button>
         {config.versioning && <VersionSwitch slug={slug} fixedVersion={fixedVersion} />}
