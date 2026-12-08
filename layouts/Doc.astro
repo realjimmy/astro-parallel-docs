@@ -9,10 +9,12 @@ import Sidebar from '../components/Sidebar.astro';
 import ViewToggle from '../components/ViewToggle.astro';
 import Toc from '../components/Toc.astro';
 import Search from '../components/Search.astro';
+import VersionSwitch from '../components/VersionSwitch.astro';
 import '../styles/global.css';
 import config from '@config';
 import { paletteCss } from '../lib/palette';
 import { strings as S } from '../lib/strings';
+import { articleHref } from '../lib/versions';
 const paletteStyle = paletteCss();
 // Optional font-stack overrides -> CSS vars, injected alongside the palette.
 const f = config.fonts;
@@ -30,10 +32,11 @@ const ui = {
 };
 interface NavLink { href: string; title: string }
 interface Badge { label: string; kind?: string }
-interface Props { title: string; slug: string; hero?: boolean; sourceUrl?: string; sourceTitle?: string; updated?: string; description?: string; editPath?: string; prev?: NavLink; next?: NavLink; badges?: Badge[] }
-const { title, slug, hero = false, sourceUrl, sourceTitle, updated, description = config.siteName, editPath, prev, next, badges } = Astro.props;
-const pageTitle = `${title} · ${config.siteName}`;
-const canonical = `${config.siteUrl}/${slug ? slug + '/' : ''}`;
+interface Props { title: string; slug: string; fixedVersion?: string; hero?: boolean; sourceUrl?: string; sourceTitle?: string; updated?: string; description?: string; editPath?: string; prev?: NavLink; next?: NavLink; badges?: Badge[] }
+const { title, slug, fixedVersion, hero = false, sourceUrl, sourceTitle, updated, description = config.siteName, editPath, prev, next, badges } = Astro.props;
+const pageTitle = `${title}${fixedVersion && slug ? ` · ${fixedVersion}` : ''} · ${config.siteName}`;
+const currentAlias = !!slug && fixedVersion === config.version;
+const canonical = new URL(articleHref(slug, currentAlias ? undefined : fixedVersion), config.siteUrl).href;
 // The "improve this page" link is off by default; a site opts in with showEditLink.
 const editUrl = (config.showEditLink && editPath) ? `${config.repoUrl}/edit/main/${editPath}` : null;
 ---
@@ -69,7 +72,7 @@ const editUrl = (config.showEditLink && editPath) ? `${config.repoUrl}/edit/main
     </script>
   </head>
   <body>
-    <Sidebar currentSlug={slug} />
+    <Sidebar currentSlug={slug} fixedVersion={fixedVersion} />
     <div class="nav-backdrop" data-nav-close aria-hidden="true"></div>
     {!hero && (
       <svg class="watermark" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -81,9 +84,10 @@ const editUrl = (config.showEditLink && editPath) ? `${config.repoUrl}/edit/main
         <rect width="100%" height="100%" fill="url(#wm)"></rect>
       </svg>
     )}
-    <main class={hero ? 'content content-hero' : 'content'} data-pagefind-body transition:animate="none">
+    <main class={hero ? 'content content-hero' : 'content'} data-pagefind-body data-pagefind-ignore={currentAlias ? 'all' : undefined} transition:animate="none">
       <header class="topbar">
         <button class="menu-btn" data-nav-toggle aria-label={S.navMenuOpen}>≡</button>
+        {config.versioning && <VersionSwitch slug={slug} fixedVersion={fixedVersion} />}
         {!hero && <ViewToggle />}
         {!hero && <Toc />}
         <span class="spacer"></span>

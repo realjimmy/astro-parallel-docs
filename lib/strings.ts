@@ -9,6 +9,9 @@ import config from '@config';
 export interface UIStrings {
   // document
   homeTitle: string; // <title> of the generic landing page
+  versionLabel: string;
+  versionLatest: string;
+  versionContents: string;
   landingEnter: string; // hero "start reading" button
   // view switcher (the three reading modes: both / translation-only / original-only)
   viewMenuLabel: string; // aria-label of the switcher
@@ -62,6 +65,9 @@ export interface UIStrings {
 export const PACKS: Record<string, UIStrings> = {
   zh: {
     homeTitle: '首页',
+    versionLabel: '文档版本',
+    versionLatest: '最新版',
+    versionContents: '版本目录',
     landingEnter: '开始阅读',
     viewMenuLabel: '视图模式',
     viewBoth: '中英对照',
@@ -101,6 +107,9 @@ export const PACKS: Record<string, UIStrings> = {
   },
   en: {
     homeTitle: 'Home',
+    versionLabel: 'Documentation version',
+    versionLatest: 'Latest',
+    versionContents: 'Version contents',
     landingEnter: 'Start reading',
     viewMenuLabel: 'Reading mode',
     viewBoth: 'Side by side',

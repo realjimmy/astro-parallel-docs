@@ -1,0 +1,48 @@
+---
+import Doc from '../layouts/Doc.astro';
+import Bilingual from './Bilingual.astro';
+import { getPage, getAllPages, type DocPage } from '../lib/content';
+import { buildNav, orderedSlugs } from '../lib/nav';
+import { articleHref } from '../lib/versions';
+import { strings as S } from '../lib/strings';
+
+interface Props { page?: DocPage; fixedVersion?: string }
+const { page, fixedVersion } = Astro.props;
+const order = orderedSlugs(fixedVersion);
+const index = page ? order.indexOf(page.slug) : -1;
+
+function adjacent(index: number) {
+  const slug = order[index];
+  const target = slug != null ? getPage(slug, fixedVersion) : undefined;
+  return target && { href: articleHref(target.slug, fixedVersion), title: target.titleZh || target.title };
+}
+
+const sections = page ? [] : buildNav(fixedVersion).filter(({ href }) => href);
+const entries = sections.length ? sections : getAllPages(fixedVersion).map((entry) => ({
+  href: articleHref(entry.slug, fixedVersion), title: entry.titleZh || entry.title,
+}));
+---
+{page ? (
+  <Doc
+    title={page.titleZh || page.title}
+    slug={page.slug}
+    fixedVersion={fixedVersion}
+    sourceUrl={page.sourceUrl}
+    sourceTitle={page.title}
+    updated={page.updated}
+    description={page.description}
+    editPath={page.editPath}
+    prev={adjacent(index - 1)}
+    next={index >= 0 ? adjacent(index + 1) : undefined}
+  >
+    <Bilingual enBody={page.enBody} zhBody={page.zhBody} slug={page.slug} sourceUrl={page.sourceUrl} fixedVersion={fixedVersion} />
+  </Doc>
+) : (
+  <Doc title={`${S.versionContents} · ${fixedVersion}`} slug="" fixedVersion={fixedVersion}>
+    <nav aria-label={S.versionContents} class="col">
+      <ul>
+        {entries.map(({ href, title }) => <li><a href={href}>{title}</a></li>)}
+      </ul>
+    </nav>
+  </Doc>
+)}

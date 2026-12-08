@@ -72,6 +72,23 @@ your-site/
 └── src/pages/…            ← thin boilerplate (see example/)
 ```
 
+## Publish multiple documentation versions
+
+Use `src/pages/[...slug].astro` from the example to enable versioned routes.
+Set `version` to the latest published version and add `versioning: { archives: [] }`
+to generate permanent URLs for it. The homepage and unversioned articles show
+the latest release. Every fixed version also has a contents page under
+`/versions/<version>/` and article links such as `/versions/1.0/official/intro/`.
+
+To publish the next release, move the previous source, translation, and table
+of contents from `content/{en,zh}/` to `content/versions/<version>/{en,zh}/`.
+Copy its `public/assets/` into `public/versions/<version>/assets/` before
+updating the current assets. Add `{ id, upstreamBase }` to `versioning.archives`
+and keep the archive's source URLs consistent with its upstream base. Put the
+new release in `content/{en,zh}/` and update `version` and `upstreamBase` once
+its content is ready. The switcher opens the matching article path or the
+selected version's contents page when that article is absent.
+
 ## Previewing the theme in this repo
 
 Before wiring the theme into a real site, you can preview it here against the
