@@ -16,6 +16,9 @@ export type RewardMethod =
 export interface SiteConfig {
   siteName: string;
   version: string;
+  versioning?: {
+    archives: Array<{ id: string; upstreamBase: string }>;
+  };
   upstreamBase: string; // trailing slash
   siteUrl: string;
   repoUrl: string;

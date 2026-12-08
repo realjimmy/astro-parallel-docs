@@ -1,10 +1,11 @@
 ---
 import { alignPair } from '../lib/align';
-import { getSlugSet } from '../lib/content';
+import { getVersion } from '../lib/content';
 import { strings as S } from '../lib/strings';
-interface Props { enBody: string; zhBody: string | null; slug: string; sourceUrl?: string; }
-const { enBody, zhBody, slug, sourceUrl } = Astro.props;
-const result = alignPair(enBody, zhBody, sourceUrl, getSlugSet());
+interface Props { enBody: string; zhBody: string | null; slug: string; sourceUrl?: string; fixedVersion?: string }
+const { enBody, zhBody, slug, sourceUrl, fixedVersion } = Astro.props;
+const { slugs, upstreamBase, assetRoot } = getVersion(fixedVersion);
+const result = alignPair(enBody, zhBody, sourceUrl, slugs, { upstreamBase, fixedVersion, assetRoot });
 if (result.mismatch) {
   console.warn(`[align] block-count mismatch in ${slug}: en=${result.enCount} zh=${result.zhCount}`);
 }

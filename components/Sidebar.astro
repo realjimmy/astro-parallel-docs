@@ -2,19 +2,22 @@
 import { buildNav, type NavNode } from '../lib/nav';
 import config from '@config';
 import { strings as S } from '../lib/strings';
-const sections = buildNav();
+import { articleHref } from '../lib/versions';
+const { currentSlug, fixedVersion } = Astro.props as { currentSlug: string; fixedVersion?: string };
+const sections = buildNav(fixedVersion);
 const navStrings = { loading: S.navLoading, loadError: S.navLoadError };
-const { currentSlug } = Astro.props as { currentSlug: string };
+const currentHref = articleHref(currentSlug, fixedVersion);
 
 function renderNodes(nodes: NavNode[]): string {
   return `<ul class="nav-list">${nodes.map(nodeItem).join('')}</ul>`;
 }
 // Sidebar groups that start collapsed (from site config); every other group is
 // expanded by default.
-const COLLAPSED_BY_DEFAULT = new Set(config.collapsedByDefault ?? []);
+const COLLAPSED_BY_DEFAULT = new Set((config.collapsedByDefault ?? [])
+  .map((href) => articleHref(href.replace(/^\/|\/$/g, ''), fixedVersion)));
 
 function nodeItem(n: NavNode): string {
-  const cur = n.href === `/${currentSlug}/` ? ' aria-current="page"' : '';
+  const cur = n.href === currentHref ? ' aria-current="page"' : '';
   const bilingual = n.subtitle && n.subtitle !== n.title;
   const labels = bilingual
     ? `<span class="nav-labels"><span class="nav-zh">${n.title}</span><span class="nav-en">${n.subtitle}</span></span>`
@@ -35,25 +38,25 @@ function nodeItem(n: NavNode): string {
 // Faceted-catalog mode (config.nav.dimensions): the whole tree is client-
 // rendered from per-dimension JSON endpoints with a switcher on top (for very
 // large sites). Otherwise the scoped / full server-rendered tree is used.
-const dims = config.nav?.dimensions;
+const dims = fixedVersion ? undefined : config.nav?.dimensions;
 const defaultDim = config.nav?.defaultDimension ?? dims?.[0]?.key ?? '';
-const scoped = config.nav?.scoped ?? false;
+const scoped = !fixedVersion && (config.nav?.scoped ?? false);
 const secList = sections.map((s) => {
   const open = currentSlug.startsWith(`official/${s.key}`);
   return {
     ...s,
     isLeaf: s.children.length === 0,
-    cur: s.href === `/${currentSlug}/`,
+    cur: s.href === currentHref,
     open,
     lazy: scoped && !open && s.children.length > 0,
     childrenHtml: !scoped || open ? renderNodes(s.children) : '',
   };
 });
 ---
-<nav class="sidebar" aria-label={S.sidebarLabel} transition:persist="sidebar">
-  <a class="brand" href="/">
+<nav class="sidebar" aria-label={S.sidebarLabel} transition:persist={fixedVersion ? `sidebar-${fixedVersion}` : 'sidebar'}>
+  <a class="brand" href={articleHref('', fixedVersion)}>
     <span class="brand-mark" aria-hidden="true" set:html={config.brandMark}></span>
-    <span class="brand-name">{config.siteName}<span class="brand-ver">v{config.version}</span></span>
+    <span class="brand-name">{config.siteName}<span class="brand-ver">v{fixedVersion ?? config.version}</span></span>
   </a>
 
   {dims ? (

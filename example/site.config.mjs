@@ -9,6 +9,9 @@ export default {
   // identity
   siteName: 'Foo Docs',
   version: '1.0',
+  versioning: {
+    archives: [{ id: '0.9', upstreamBase: 'https://docs.example.com/en/0.9/' }],
+  },
 
   // where the upstream docs are mirrored from (extractor + link rewriter).
   // Trailing slash required.

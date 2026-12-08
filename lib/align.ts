@@ -7,8 +7,7 @@ import rehypeRaw from 'rehype-raw';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeStringify from 'rehype-stringify';
 import config from '@config';
-
-const DOCS_BASE: string = config.upstreamBase;
+import { articleHref } from './versions';
 
 const parser = unified().use(remarkParse).use(remarkGfm);
 
@@ -73,7 +72,12 @@ export function slugify(s: string): string {
   );
 }
 
-const DOCS_BASE_PATH = new URL(DOCS_BASE).pathname; // e.g. /en/stable/ or /project/1.0/
+interface LinkOptions {
+  upstreamBase: string;
+  fixedVersion?: string;
+  assetRoot: string;
+}
+const defaultLinks = { upstreamBase: config.upstreamBase, assetRoot: '/assets' };
 
 /**
  * Rewrite upstream relative `*.html` links in rendered HTML to this site's
@@ -85,30 +89,38 @@ const DOCS_BASE_PATH = new URL(DOCS_BASE).pathname; // e.g. /en/stable/ or /proj
 export function rewriteInternalLinks(
   html: string,
   sourceUrl?: string,
-  validSlugs?: Set<string>,
+  validSlugs?: ReadonlySet<string>,
+  links: LinkOptions = defaultLinks,
 ): string {
-  if (!sourceUrl) return html;
+  const { upstreamBase, fixedVersion, assetRoot } = links;
+  const upstreamPath = new URL(upstreamBase).pathname;
   // Operate on whole <a>…</a> elements so confirmed-broken links can be
   // unwrapped (kept as plain text) rather than left as dead links.
-  return html.replace(
+  const withLinks = html.replace(
     /<a\b([^>]*?)\shref="([^"]*)"([^>]*)>([\s\S]*?)<\/a>/g,
     (whole, pre, href, post, inner) => {
-      // external, same-page anchor, mailto/tel, or already site-absolute → keep
+      if (fixedVersion && /^\/(official|notes)(?:\/|$)/.test(href)) {
+        const [, path, suffix] = href.match(/^([^?#]*)(.*)$/)!;
+        const slug = path.replace(/^\/|\/$/g, '');
+        if (validSlugs && !validSlugs.has(slug)) return inner;
+        return `<a${pre} href="${articleHref(slug, fixedVersion)}${suffix}"${post}>${inner}</a>`;
+      }
       if (/^(#|https?:|mailto:|tel:|\/)/i.test(href)) return whole;
+      if (!sourceUrl) return whole;
       let abs: URL;
       try {
         abs = new URL(href, sourceUrl);
       } catch {
         return inner; // unparseable → de-link
       }
-      if (!abs.href.startsWith(DOCS_BASE)) return inner; // off-site relative → de-link
-      const rel = abs.pathname.slice(DOCS_BASE_PATH.length);
+      if (!abs.href.startsWith(upstreamBase)) return inner; // off-site relative → de-link
+      const rel = abs.pathname.slice(upstreamPath.length);
       if (/\.(html|rst)$/.test(rel)) {
         let slug = rel.replace(/\.(html|rst)$/, '').replace(/\/index$/, '');
         if (slug === 'index') slug = '';
-        if (!slug) return `<a${pre} href="/"${post}>${inner}</a>`;
+        if (!slug) return `<a${pre} href="${articleHref('', fixedVersion)}"${post}>${inner}</a>`;
         if (validSlugs && !validSlugs.has(`official/${slug}`)) return inner; // target page absent → de-link
-        return `<a${pre} href="/official/${slug}/${abs.hash}"${post}>${inner}</a>`;
+        return `<a${pre} href="${articleHref(`official/${slug}`, fixedVersion)}${abs.hash}"${post}>${inner}</a>`;
       }
       if (rel.startsWith('_images/')) {
         return `<a${pre} href="/assets/${rel}${abs.hash}"${post}>${inner}</a>`;
@@ -116,13 +128,18 @@ export function rewriteInternalLinks(
       return inner; // unknown upstream-relative target → de-link
     },
   );
+  return assetRoot === '/assets' ? withLinks : withLinks.replace(
+    /(<[^\s>]+[^>]*?\s(?:src|href)=")\/assets(?=\/)/g,
+    `$1${assetRoot}`,
+  );
 }
 
 export function alignPair(
   enMd: string,
   zhMd: string | null,
   sourceUrl?: string,
-  validSlugs?: Set<string>,
+  validSlugs?: ReadonlySet<string>,
+  links?: LinkOptions,
 ): AlignResult {
   const enBlocks = splitBlocks(enMd);
   const zhBlocks = zhMd ? splitBlocks(zhMd) : [];
@@ -130,7 +147,7 @@ export function alignPair(
   const blocks: AlignedBlock[] = enBlocks.map((enSrc, i) => {
     const zhSrc = zhBlocks[i];
     const hasZh = typeof zhSrc === 'string' && zhSrc.trim().length > 0;
-    const enHtml = rewriteInternalLinks(renderBlock(enSrc), sourceUrl, validSlugs);
+    const enHtml = rewriteInternalLinks(renderBlock(enSrc), sourceUrl, validSlugs, links);
 
     let heading: Heading | undefined;
     const enHead = headingOf(enSrc);
@@ -145,7 +162,7 @@ export function alignPair(
 
     return {
       enHtml,
-      zhHtml: hasZh ? rewriteInternalLinks(renderBlock(zhSrc), sourceUrl, validSlugs) : enHtml,
+      zhHtml: hasZh ? rewriteInternalLinks(renderBlock(zhSrc), sourceUrl, validSlugs, links) : enHtml,
       translated: hasZh,
       heading,
     };

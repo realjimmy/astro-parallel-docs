@@ -3,8 +3,8 @@ import matter from 'gray-matter';
 import { execSync } from 'node:child_process';
 import config from '@config';
 
-const enRaw = import.meta.glob('/content/en/**/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-const zhRaw = import.meta.glob('/content/zh/**/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const enRaw = import.meta.glob(['/content/en/**/*.md', '/content/versions/*/en/**/*.md'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const zhRaw = import.meta.glob(['/content/zh/**/*.md', '/content/versions/*/zh/**/*.md'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 // Map each tracked file to the date (YYYY-MM-DD) of the last commit that
 // touched it, in one git pass. A page's "updated" is the newer of its EN and
@@ -32,18 +32,18 @@ function loadGitDates(): Record<string, string> {
   }
   return gitDates;
 }
-function updatedFor(enGlobPath: string, hasZh: boolean): string | undefined {
+function updatedFor(enGlobPath: string, zhGlobPath?: string): string | undefined {
   const dates = loadGitDates();
   const enFile = enGlobPath.replace(/^\//, '');
   const cand = [dates[enFile]];
-  if (hasZh) cand.push(dates[enFile.replace('/en/', '/zh/')]);
+  if (zhGlobPath) cand.push(dates[zhGlobPath.slice(1)]);
   const valid = cand.filter(Boolean) as string[];
   return valid.length ? valid.sort().pop() : undefined; // ISO dates sort chronologically
 }
 
-function pathToSlug(path: string): string {
+function pathToSlug(path: string, contentRoot: string): string {
   // '/content/en/official/<section>/index.md' -> 'official/<section>'
-  let s = path.replace(/^\/content\/(en|zh)\//, '').replace(/\.md$/, '');
+  let s = path.slice(contentRoot.length + 4).replace(/\.md$/, '');
   s = s.replace(/\/index$/, '');
   if (s === 'index') s = '';
   return s;
@@ -81,44 +81,72 @@ function excerpt(md: string | null): string {
   return '';
 }
 
-const zhBySlug = new Map<string, string>();
-const zhPathBySlug = new Map<string, string>();
-for (const [path, raw] of Object.entries(zhRaw)) {
-  zhBySlug.set(pathToSlug(path), raw);
-  zhPathBySlug.set(pathToSlug(path), path);
+const versionSpecs = [
+  { id: config.version, upstreamBase: config.upstreamBase, contentRoot: '/content', assetRoot: '/assets' },
+  ...(config.versioning?.archives ?? []).map(({ id, upstreamBase }) => ({
+    id, upstreamBase, contentRoot: `/content/versions/${id}`, assetRoot: `/versions/${id}/assets`,
+  })),
+];
+
+function loadVersion(spec: (typeof versionSpecs)[number]) {
+  const { contentRoot } = spec;
+  const zhPaths = new Map(Object.keys(zhRaw)
+    .filter((path) => path.startsWith(`${contentRoot}/zh/`))
+    .map((path) => [pathToSlug(path, contentRoot), path]));
+
+  const pages: DocPage[] = Object.entries(enRaw)
+    .filter(([path]) => path.startsWith(`${contentRoot}/en/`))
+    .map(([path, raw]) => {
+      const slug = pathToSlug(path, contentRoot);
+      const en = matter(raw);
+      const zhPath = zhPaths.get(slug);
+      const zh = zhPath ? matter(zhRaw[zhPath]) : null;
+      const zhBody = zh ? zh.content.trim() : null;
+      return {
+        slug,
+        title: (en.data.title as string) ?? slug,
+        titleZh: (zh?.data.title as string) || undefined,
+        sourceUrl: en.data.sourceUrl as string | undefined,
+        enBody: en.content.trim(),
+        zhBody,
+        translated: zhBody != null,
+        updated: updatedFor(path, zhPath),
+        description: excerpt(zhBody) || excerpt(en.content) || config.siteName,
+        editPath: (zhPath ?? path).slice(1),
+      };
+    });
+  const bySlug = new Map(pages.map((page) => [page.slug, page]));
+  if (config.versioning && (!pages.length || bySlug.size !== pages.length || bySlug.has(''))) {
+    throw new Error(`Version "${spec.id}" needs a non-empty set of unique article paths under ${contentRoot}/en/.`);
+  }
+  return { ...spec, pages, bySlug, slugs: new Set(bySlug.keys()) };
 }
 
-const pages: DocPage[] = Object.entries(enRaw).map(([path, raw]) => {
-  const slug = pathToSlug(path);
-  const en = matter(raw);
-  const zhRawText = zhBySlug.get(slug);
-  const zh = zhRawText ? matter(zhRawText) : null;
-  const zhBody = zh ? zh.content.trim() : null;
-  return {
-    slug,
-    title: (en.data.title as string) ?? slug,
-    titleZh: (zh?.data.title as string) || undefined,
-    sourceUrl: en.data.sourceUrl as string | undefined,
-    enBody: en.content.trim(),
-    zhBody,
-    translated: zhBody != null,
-    updated: updatedFor(path, zhRawText != null),
-    description: excerpt(zhBody) || excerpt(en.content) || config.siteName,
-    editPath: (zhPathBySlug.get(slug) ?? path).replace(/^\//, ''),
-  };
-});
-
-const bySlug = new Map(pages.map((p) => [p.slug, p]));
-
-export function getAllPages(): DocPage[] {
-  return pages;
+const versions = versionSpecs.map(loadVersion);
+const byVersion = new Map(versions.map((version) => [version.id, version]));
+if (config.versioning && (
+  byVersion.size !== versions.length ||
+  versions.some(({ id }) => !/^[a-z\d][a-z\d._-]*$/i.test(id))
+)) {
+  throw new Error('Documentation version IDs must be unique URL segments.');
 }
-const slugSet = new Set(pages.map((p) => p.slug));
-export function getSlugSet(): Set<string> {
-  return slugSet;
+
+export function getVersions() {
+  return versions;
 }
-export function getPage(slug: string): DocPage | undefined {
-  return bySlug.get(slug);
+
+export function getVersion(id = config.version) {
+  return byVersion.get(id)!;
+}
+
+export function getAllPages(version?: string): DocPage[] {
+  return getVersion(version).pages;
+}
+export function getSlugSet(version?: string): Set<string> {
+  return getVersion(version).slugs;
+}
+export function getPage(slug: string, version?: string): DocPage | undefined {
+  return getVersion(version).bySlug.get(slug);
 }
 export function isTranslated(slug: string): boolean {
   return bySlug.get(slug)?.translated ?? false;
